@@ -11,7 +11,7 @@ export function HeroCard({ onStartFocus }: { onStartFocus: () => void }) {
         <Text style={styles.heroBody}>Plan your classes, tasks, exams, and study time in one place.</Text>
         <Pressable style={styles.primaryButton} onPress={onStartFocus}>
           <Text style={styles.primaryButtonText}>Start a focus session</Text>
-          <Text style={styles.buttonArrow}>→</Text>
+          
         </Pressable>
       </View>
       <View style={styles.heroShape}>

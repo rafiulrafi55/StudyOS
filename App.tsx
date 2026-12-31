@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ActivityIndicator, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
+import { Animated, Easing, ActivityIndicator, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { CreateItemModal, CreateMode, NewItem } from './src/components/CreateItemModal';
 import { BottomTabBar } from './src/components/BottomTabBar';
@@ -12,6 +12,9 @@ import { AuthProvider, useAuth } from './src/components/AuthProvider';
 import { AuthScreen } from './src/components/AuthScreen';
 import { SettingsScreen } from './src/components/SettingsScreen';
 import { OverviewScreen } from './src/components/OverviewScreen';
+import { ThemeScreen } from './src/components/ThemeScreen';
+import { SubScreen } from './src/components/SubScreen';
+import { AboutScreen } from './src/components/AboutScreen';
 import { ThemeProvider, useTheme } from './src/components/ThemeProvider';
 import { modules } from './src/data/modules';
 import { styles } from './src/styles';
@@ -46,8 +49,49 @@ function MainApp() {
   const { isDark } = useTheme();
   const [isAuthScreenVisible, setIsAuthScreenVisible] = useState(false);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
+  const [activeSettingsScreen, setActiveSettingsScreen] = useState<string | null>(null);
   const [isOverviewVisible, setIsOverviewVisible] = useState(false);
   const [activeModule, setActiveModule] = useState<ModuleKey>('home');
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const prevModuleRef = useRef<ModuleKey>('home');
+
+  const handleSelectModule = (newModule: ModuleKey) => {
+    if (newModule === activeModule) return;
+    const modulesKeys = modules.slice(0, 5).map(m => m.key);
+    const oldIdx = modulesKeys.indexOf(activeModule);
+    const newIdx = modulesKeys.indexOf(newModule);
+    const direction = newIdx > oldIdx ? 1 : -1;
+
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 120,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: -direction * 40,
+        duration: 120,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setActiveModule(newModule);
+      slideAnim.setValue(direction * 40);
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 180,
+          useNativeDriver: true,
+        }),
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start();
+    });
+  };
   const [tasks, setTasks] = useState<Task[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -166,13 +210,27 @@ function MainApp() {
     return <AuthScreen onClose={() => setIsAuthScreenVisible(false)} />;
   }
   if (isSettingsVisible) {
+    if (activeSettingsScreen === 'theme') {
+      return <ThemeScreen onClose={() => setActiveSettingsScreen(null)} />;
+    }
+    if (activeSettingsScreen === 'notifications') {
+      return <SubScreen title="Notifications" onClose={() => setActiveSettingsScreen(null)} />;
+    }
+    if (activeSettingsScreen === 'about') {
+      return <AboutScreen onClose={() => setActiveSettingsScreen(null)} />;
+    }
     return (
       <SettingsScreen
-        onClose={() => setIsSettingsVisible(false)}
+        onClose={() => {
+          setIsSettingsVisible(false);
+          setActiveSettingsScreen(null);
+        }}
         onLogin={() => {
           setIsSettingsVisible(false);
+          setActiveSettingsScreen(null);
           setIsAuthScreenVisible(true);
         }}
+        onNavigate={(screen) => setActiveSettingsScreen(screen)}
       />
     );
   }
@@ -191,43 +249,45 @@ function MainApp() {
     <SafeAreaView style={[styles.safeArea, isDark && styles.darkSafeArea]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <View style={[styles.app, isDark && styles.darkApp]}>
-        <ScrollView
-          contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}>
-          <AppHeader
-            onLogin={() => setIsAuthScreenVisible(true)}
-            onSettings={() => setIsSettingsVisible(true)}
-          />
-          {activeModule === 'home' && <HeroCard onStartFocus={openFocus} />}
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, isDark && styles.darkSectionTitle]}>{activeLabel}</Text>
-            <Pressable onPress={() => setIsOverviewVisible(true)}>
-              <Text style={styles.seeAll}>View overview</Text>
-            </Pressable>
-          </View>
-          {activeModule === 'home' ? (
-            <Dashboard
-              tasks={tasks}
-              schedule={schedule}
-              exams={exams}
-              attendance={attendance}
-              onToggleTask={toggleTask}
-              onOpenModule={setActiveModule}
-              onAddTask={() => openCreate('task')}
+        <Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateX: slideAnim }] }}>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}>
+            <AppHeader
+              onLogin={() => setIsAuthScreenVisible(true)}
+              onSettings={() => setIsSettingsVisible(true)}
             />
-          ) : (
-            <ModuleView
-              module={activeModule}
-              {...data}
-              onToggleTask={toggleTask}
-              onDelete={deleteItem}
-              onAdd={openCreate}
-              isFocusRunning={isFocusRunning}
-              onToggleFocus={() => setIsFocusRunning(current => !current)}
-            />
-          )}
-        </ScrollView>
-        <BottomTabBar activeModule={activeModule} onSelect={setActiveModule} />
+            {activeModule === 'home' && <HeroCard onStartFocus={openFocus} />}
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, isDark && styles.darkSectionTitle]}>{activeLabel}</Text>
+              <Pressable onPress={() => setIsOverviewVisible(true)}>
+                <Text style={styles.seeAll}>View overview</Text>
+              </Pressable>
+            </View>
+            {activeModule === 'home' ? (
+              <Dashboard
+                tasks={tasks}
+                schedule={schedule}
+                exams={exams}
+                attendance={attendance}
+                onToggleTask={toggleTask}
+                onOpenModule={handleSelectModule}
+                onAddTask={() => openCreate('task')}
+              />
+            ) : (
+              <ModuleView
+                module={activeModule}
+                {...data}
+                onToggleTask={toggleTask}
+                onDelete={deleteItem}
+                onAdd={openCreate}
+                isFocusRunning={isFocusRunning}
+                onToggleFocus={() => setIsFocusRunning(current => !current)}
+              />
+            )}
+          </ScrollView>
+        </Animated.View>
+        <BottomTabBar activeModule={activeModule} onSelect={handleSelectModule} />
         <CreateItemModal mode={createMode} visible={createMode !== null} onClose={closeCreate} onSave={saveItem} />
       </View>
     </SafeAreaView>

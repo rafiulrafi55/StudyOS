@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BackHandler, Pressable, StatusBar, StyleSheet, Switch, Text, View } from 'react-native';
+import { BackHandler, Pressable, StatusBar, StyleSheet, Switch, Text, View, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from './AuthProvider';
 import { useTheme } from './ThemeProvider';
@@ -7,11 +7,12 @@ import { useTheme } from './ThemeProvider';
 type SettingsScreenProps = {
   onClose: () => void;
   onLogin: () => void;
+  onNavigate: (screen: string) => void;
 };
 
-export function SettingsScreen({ onClose, onLogin }: SettingsScreenProps) {
+export function SettingsScreen({ onClose, onLogin, onNavigate }: SettingsScreenProps) {
   const { user } = useAuth();
-  const { isDark, toggleDarkMode } = useTheme();
+  const { isDark } = useTheme();
   const displayName = user?.displayName || user?.email?.split('@')[0] || 'Student';
   const initials = displayName
     .split(' ')
@@ -41,7 +42,11 @@ export function SettingsScreen({ onClose, onLogin }: SettingsScreenProps) {
       <View style={styles.content}>
         <View style={[styles.profileCard, isDark && styles.darkCard]}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{user ? initials : 'S'}</Text>
+            {user && user.photoURL ? (
+              <Image source={{ uri: user.photoURL }} style={{ width: 56, height: 56, borderRadius: 28 }} />
+            ) : (
+              <Text style={styles.avatarText}>{user ? initials : 'S'}</Text>
+            )}
           </View>
           <View style={styles.profileCopy}>
             <Text style={[styles.profileName, isDark && styles.darkText]}>
@@ -53,26 +58,39 @@ export function SettingsScreen({ onClose, onLogin }: SettingsScreenProps) {
           </View>
         </View>
         {!user && (
-          <Pressable style={styles.loginButton} onPress={onLogin}>
+          <Pressable style={[styles.loginButton, { marginBottom: 15 }]} onPress={onLogin}>
             <Text style={styles.loginButtonText}>Log in or create an account</Text>
           </Pressable>
         )}
-        <Text style={[styles.sectionLabel, isDark && styles.darkMuted]}>APPEARANCE</Text>
-        <View style={[styles.settingRow, isDark && styles.darkCard]}>
+        <Pressable style={[styles.settingRow, isDark && styles.darkCard, { marginBottom: 12 }]} onPress={() => onNavigate('theme')}>
           <View style={styles.settingCopy}>
-            <Text style={[styles.settingTitle, isDark && styles.darkText]}>Dark mode</Text>
+            <Text style={[styles.settingTitle, isDark && styles.darkText]}>Theme</Text>
             <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
-              Use a pure black theme to save power on AMOLED displays.
+              Customize the appearance, dark mode, and color accents.
             </Text>
           </View>
-          <Switch
-            value={isDark}
-            onValueChange={toggleDarkMode}
-            trackColor={{ false: '#C9D3CD', true: '#2F6B56' }}
-            thumbColor="#FFFFFF"
-            accessibilityLabel="Toggle dark mode"
-          />
-        </View>
+          <Text style={[styles.chevron, isDark && styles.darkMuted]}>›</Text>
+        </Pressable>
+
+        <Pressable style={[styles.settingRow, isDark && styles.darkCard, { marginBottom: 12 }]} onPress={() => onNavigate('notifications')}>
+          <View style={styles.settingCopy}>
+            <Text style={[styles.settingTitle, isDark && styles.darkText]}>Notifications</Text>
+            <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
+              Manage reminders for your classes, tasks, and exams.
+            </Text>
+          </View>
+          <Text style={[styles.chevron, isDark && styles.darkMuted]}>›</Text>
+        </Pressable>
+
+        <Pressable style={[styles.settingRow, isDark && styles.darkCard]} onPress={() => onNavigate('about')}>
+          <View style={styles.settingCopy}>
+            <Text style={[styles.settingTitle, isDark && styles.darkText]}>About StudyOS</Text>
+            <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
+              Version information, terms, and privacy policy.
+            </Text>
+          </View>
+          <Text style={[styles.chevron, isDark && styles.darkMuted]}>›</Text>
+        </Pressable>
       </View>
     </SafeAreaView>
   );
