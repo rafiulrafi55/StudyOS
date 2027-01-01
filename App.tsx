@@ -54,9 +54,11 @@ function MainApp() {
   const [activeModule, setActiveModule] = useState<ModuleKey>('home');
   const [displayModule, setDisplayModule] = useState<ModuleKey>('home');
   const slideAnim = useRef(new Animated.Value(0)).current;
+  const slideYAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const prevModuleRef = useRef<ModuleKey>('home');
   const shouldAnimateModuleInRef = useRef(false);
+  const shouldAnimateFromSettingsRef = useRef(false);
 
   const handleSelectModule = (newModule: ModuleKey) => {
     if (newModule === activeModule) return;
@@ -108,6 +110,25 @@ function MainApp() {
       }),
     ]).start();
   }, [displayModule, fadeAnim, slideAnim]);
+
+  useEffect(() => {
+    if (!shouldAnimateFromSettingsRef.current) return;
+    shouldAnimateFromSettingsRef.current = false;
+
+    // Different animation: fade-in + slide-up (like opening settings screens)
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 500,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideYAnim, {
+        toValue: 0,
+        duration: 500,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [isSettingsVisible, fadeAnim, slideYAnim]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -238,6 +259,9 @@ function MainApp() {
     return (
       <SettingsScreen
         onClose={() => {
+          shouldAnimateFromSettingsRef.current = true;
+          fadeAnim.setValue(0);
+          slideYAnim.setValue(20); // Start from 20px below (like AnimatedSettingsContent)
           setIsSettingsVisible(false);
           setActiveSettingsScreen(null);
         }}
@@ -265,7 +289,7 @@ function MainApp() {
     <SafeAreaView style={[styles.safeArea, isDark && styles.darkSafeArea]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <View style={[styles.app, isDark && styles.darkApp]}>
-        <Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateX: slideAnim }] }}>
+        <Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateX: slideAnim }, { translateY: slideYAnim }] }}>
           <ScrollView
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}>

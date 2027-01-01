@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { BackHandler, Pressable, StatusBar, StyleSheet, Switch, Text, View, Image } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, BackHandler, Pressable, StatusBar, StyleSheet, Switch, Text, View, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from './AuthProvider';
 import { useTheme } from './ThemeProvider';
@@ -21,6 +21,44 @@ export function SettingsScreen({ onClose, onLogin, onNavigate }: SettingsScreenP
     .slice(0, 2)
     .toUpperCase();
 
+  // Animation values for staggered entrance
+  const profileAnim = useRef(new Animated.Value(0)).current;
+  const loginAnim = useRef(new Animated.Value(0)).current;
+  const themeAnim = useRef(new Animated.Value(0)).current;
+  const notifAnim = useRef(new Animated.Value(0)).current;
+  const aboutAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    // Staggered animation sequence
+    Animated.stagger(60, [
+      Animated.timing(profileAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+      Animated.timing(loginAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+      Animated.timing(themeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+      Animated.timing(notifAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+      Animated.timing(aboutAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [profileAnim, loginAnim, themeAnim, notifAnim, aboutAnim]);
+
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
@@ -28,6 +66,18 @@ export function SettingsScreen({ onClose, onLogin, onNavigate }: SettingsScreenP
     });
     return () => subscription.remove();
   }, [onClose]);
+
+  const createAnimatedStyle = (animValue: Animated.Value) => ({
+    opacity: animValue,
+    transform: [
+      {
+        translateY: animValue.interpolate({
+          inputRange: [0, 1],
+          outputRange: [20, 0],
+        }),
+      },
+    ],
+  });
 
   return (
     <SafeAreaView style={[styles.safeArea, isDark && styles.darkSafeArea]}>
@@ -40,57 +90,67 @@ export function SettingsScreen({ onClose, onLogin, onNavigate }: SettingsScreenP
         <View style={styles.headerSpacer} />
       </View>
       <View style={styles.content}>
-        <View style={[styles.profileCard, isDark && styles.darkCard]}>
-          <View style={styles.avatar}>
-            {user && user.photoURL ? (
-              <Image source={{ uri: user.photoURL }} style={{ width: 56, height: 56, borderRadius: 28 }} />
-            ) : (
-              <Text style={styles.avatarText}>{user ? initials : 'S'}</Text>
-            )}
+        <Animated.View style={createAnimatedStyle(profileAnim)}>
+          <View style={[styles.profileCard, isDark && styles.darkCard]}>
+            <View style={styles.avatar}>
+              {user && user.photoURL ? (
+                <Image source={{ uri: user.photoURL }} style={{ width: 56, height: 56, borderRadius: 28 }} />
+              ) : (
+                <Text style={styles.avatarText}>{user ? initials : 'S'}</Text>
+              )}
+            </View>
+            <View style={styles.profileCopy}>
+              <Text style={[styles.profileName, isDark && styles.darkText]}>
+                {user ? displayName : 'Guest mode'}
+              </Text>
+              <Text style={[styles.profileEmail, isDark && styles.darkMuted]}>
+                {user?.email || 'You are using StudyOS without an account'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.profileCopy}>
-            <Text style={[styles.profileName, isDark && styles.darkText]}>
-              {user ? displayName : 'Guest mode'}
-            </Text>
-            <Text style={[styles.profileEmail, isDark && styles.darkMuted]}>
-              {user?.email || 'You are using StudyOS without an account'}
-            </Text>
-          </View>
-        </View>
+        </Animated.View>
         {!user && (
-          <Pressable style={[styles.loginButton, { marginBottom: 15 }]} onPress={onLogin}>
-            <Text style={styles.loginButtonText}>Log in or create an account</Text>
-          </Pressable>
+          <Animated.View style={createAnimatedStyle(loginAnim)}>
+            <Pressable style={[styles.loginButton, { marginBottom: 15 }]} onPress={onLogin}>
+              <Text style={styles.loginButtonText}>Log in or create an account</Text>
+            </Pressable>
+          </Animated.View>
         )}
-        <Pressable style={[styles.settingRow, isDark && styles.darkCard, { marginBottom: 12 }]} onPress={() => onNavigate('theme')}>
-          <View style={styles.settingCopy}>
-            <Text style={[styles.settingTitle, isDark && styles.darkText]}>Theme</Text>
-            <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
-              Customize the appearance, dark mode, and color accents.
-            </Text>
-          </View>
-          <Text style={[styles.chevron, isDark && styles.darkMuted]}>›</Text>
-        </Pressable>
+        <Animated.View style={createAnimatedStyle(themeAnim)}>
+          <Pressable style={[styles.settingRow, isDark && styles.darkCard, { marginBottom: 12 }]} onPress={() => onNavigate('theme')}>
+            <View style={styles.settingCopy}>
+              <Text style={[styles.settingTitle, isDark && styles.darkText]}>Theme</Text>
+              <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
+                Customize the appearance, dark mode, and color accents.
+              </Text>
+            </View>
+            <Text style={[styles.chevron, isDark && styles.darkMuted]}>›</Text>
+          </Pressable>
+        </Animated.View>
 
-        <Pressable style={[styles.settingRow, isDark && styles.darkCard, { marginBottom: 12 }]} onPress={() => onNavigate('notifications')}>
-          <View style={styles.settingCopy}>
-            <Text style={[styles.settingTitle, isDark && styles.darkText]}>Notifications</Text>
-            <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
-              Manage reminders for your classes, tasks, and exams.
-            </Text>
-          </View>
-          <Text style={[styles.chevron, isDark && styles.darkMuted]}>›</Text>
-        </Pressable>
+        <Animated.View style={createAnimatedStyle(notifAnim)}>
+          <Pressable style={[styles.settingRow, isDark && styles.darkCard, { marginBottom: 12 }]} onPress={() => onNavigate('notifications')}>
+            <View style={styles.settingCopy}>
+              <Text style={[styles.settingTitle, isDark && styles.darkText]}>Notifications</Text>
+              <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
+                Manage reminders for your classes, tasks, and exams.
+              </Text>
+            </View>
+            <Text style={[styles.chevron, isDark && styles.darkMuted]}>›</Text>
+          </Pressable>
+        </Animated.View>
 
-        <Pressable style={[styles.settingRow, isDark && styles.darkCard]} onPress={() => onNavigate('about')}>
-          <View style={styles.settingCopy}>
-            <Text style={[styles.settingTitle, isDark && styles.darkText]}>About StudyOS</Text>
-            <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
-              Version information, terms, and privacy policy.
-            </Text>
-          </View>
-          <Text style={[styles.chevron, isDark && styles.darkMuted]}>›</Text>
-        </Pressable>
+        <Animated.View style={createAnimatedStyle(aboutAnim)}>
+          <Pressable style={[styles.settingRow, isDark && styles.darkCard]} onPress={() => onNavigate('about')}>
+            <View style={styles.settingCopy}>
+              <Text style={[styles.settingTitle, isDark && styles.darkText]}>About StudyOS</Text>
+              <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
+                Version information, terms, and privacy policy.
+              </Text>
+            </View>
+            <Text style={[styles.chevron, isDark && styles.darkMuted]}>›</Text>
+          </Pressable>
+        </Animated.View>
       </View>
     </SafeAreaView>
   );
@@ -122,4 +182,5 @@ const styles = StyleSheet.create({
   settingCopy: { flex: 1, paddingRight: 12 },
   settingTitle: { color: '#18211F', fontSize: 14, fontWeight: '800' },
   settingDescription: { color: '#78817D', fontSize: 11, lineHeight: 16, marginTop: 5 },
+  chevron: { color: '#78817D', fontSize: 24, fontWeight: '300' },
 });

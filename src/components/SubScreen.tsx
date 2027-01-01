@@ -3,6 +3,7 @@ import { BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from './ThemeProvider';
 import { colors } from '../styles';
+import { AnimatedSettingsContent } from './AnimatedSettingsContent';
 
 type SubScreenProps = {
   title: string;
@@ -31,7 +32,9 @@ export function SubScreen({ title, onClose }: SubScreenProps) {
         <View style={styles.headerSpacer} />
       </View>
       <View style={styles.content}>
-        <Text style={[styles.infoText, isDark && styles.darkText]}>Coming Soon</Text>
+        <AnimatedSettingsContent>
+          <Text style={[styles.infoText, isDark && styles.darkText]}>Coming Soon</Text>
+        </AnimatedSettingsContent>
       </View>
     </SafeAreaView>
   );

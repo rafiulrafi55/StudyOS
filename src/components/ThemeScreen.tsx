@@ -3,6 +3,7 @@ import { BackHandler, Pressable, StatusBar, StyleSheet, Switch, Text, View } fro
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from './ThemeProvider';
 import { colors } from '../styles';
+import { AnimatedSettingsContent } from './AnimatedSettingsContent';
 
 type ThemeScreenProps = {
   onClose: () => void;
@@ -30,21 +31,23 @@ export function ThemeScreen({ onClose }: ThemeScreenProps) {
         <View style={styles.headerSpacer} />
       </View>
       <View style={styles.content}>
-        <View style={[styles.settingRow, isDark && styles.darkCard]}>
-          <View style={styles.settingCopy}>
-            <Text style={[styles.settingTitle, isDark && styles.darkText]}>Dark mode</Text>
-            <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
-              Use a pure black theme to save power on AMOLED displays.
-            </Text>
+        <AnimatedSettingsContent>
+          <View style={[styles.settingRow, isDark && styles.darkCard]}>
+            <View style={styles.settingCopy}>
+              <Text style={[styles.settingTitle, isDark && styles.darkText]}>Dark mode</Text>
+              <Text style={[styles.settingDescription, isDark && styles.darkMuted]}>
+                Use a pure black theme to save power on AMOLED displays.
+              </Text>
+            </View>
+            <Switch
+              value={isDark}
+              onValueChange={toggleDarkMode}
+              trackColor={{ false: '#C9D3CD', true: '#2F6B56' }}
+              thumbColor="#FFFFFF"
+              accessibilityLabel="Toggle dark mode"
+            />
           </View>
-          <Switch
-            value={isDark}
-            onValueChange={toggleDarkMode}
-            trackColor={{ false: '#C9D3CD', true: '#2F6B56' }}
-            thumbColor="#FFFFFF"
-            accessibilityLabel="Toggle dark mode"
-          />
-        </View>
+        </AnimatedSettingsContent>
       </View>
     </SafeAreaView>
   );
