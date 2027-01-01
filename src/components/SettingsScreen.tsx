@@ -91,7 +91,11 @@ export function SettingsScreen({ onClose, onLogin, onNavigate }: SettingsScreenP
       </View>
       <View style={styles.content}>
         <Animated.View style={createAnimatedStyle(profileAnim)}>
-          <View style={[styles.profileCard, isDark && styles.darkCard]}>
+          <View style={[
+            styles.profileCard,
+            isDark && styles.darkCard,
+            user && styles.profileCardWithSpacing,
+          ]}>
             <View style={styles.avatar}>
               {user && user.photoURL ? (
                 <Image source={{ uri: user.photoURL }} style={{ width: 56, height: 56, borderRadius: 28 }} />
@@ -169,6 +173,7 @@ const styles = StyleSheet.create({
   headerSpacer: { width: 40 },
   content: { padding: 22 },
   profileCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18 },
+  profileCardWithSpacing: { marginBottom: 12 },
   darkCard: { backgroundColor: '#121212', borderColor: '#242424', borderWidth: 1 },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#2F6B56', alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#FFFFFF', fontSize: 20, fontWeight: '800' },

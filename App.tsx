@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Animated, Easing, ActivityIndicator, Pressable, RefreshControl, StatusBar, Text, View } from 'react-native';
+import { Animated, Easing, ActivityIndicator, Pressable, StatusBar, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { CreateItemModal, CreateMode, NewItem } from './src/components/CreateItemModal';
 import { BottomTabBar } from './src/components/BottomTabBar';
@@ -17,7 +18,7 @@ import { SubScreen } from './src/components/SubScreen';
 import { AboutScreen } from './src/components/AboutScreen';
 import { ThemeProvider, useTheme } from './src/components/ThemeProvider';
 import { modules } from './src/data/modules';
-import { styles } from './src/styles';
+import { REFRESH_CURTAIN_HEIGHT, styles } from './src/styles';
 import { AttendanceRecord, Exam, Grade, Note, ScheduleItem, Task, ModuleKey } from './src/types';
 
 const DATA_STORAGE_KEY = '@studyos/data';
@@ -55,21 +56,20 @@ function MainApp() {
   const slideAnim = useRef(new Animated.Value(0)).current;
   const slideYAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
-  const dashboardScrollY = useRef(new Animated.Value(0)).current;
   const refreshRevealAnim = useRef(new Animated.Value(0)).current;
   const refreshDots = useRef([new Animated.Value(0), new Animated.Value(0), new Animated.Value(0)]).current;
   const isRefreshingDashboardRef = useRef(false);
   const prevModuleRef = useRef<ModuleKey>('home');
   const shouldAnimateModuleInRef = useRef(false);
   const shouldAnimateFromSettingsRef = useRef(false);
-  const pullReveal = dashboardScrollY.interpolate({
-    inputRange: [-100, 0],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
-  const refreshProgress = Animated.add(pullReveal, refreshRevealAnim).interpolate({
+  const refreshProgress = refreshRevealAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const refreshContentOffset = refreshProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, REFRESH_CURTAIN_HEIGHT],
     extrapolate: 'clamp',
   });
 
@@ -374,56 +374,64 @@ function MainApp() {
       <View style={[styles.app, isDark && styles.darkApp]}>
         <Animated.View
           style={{ flex: 1, opacity: fadeAnim, transform: [{ translateX: slideAnim }, { translateY: slideYAnim }] }}>
-          <Animated.ScrollView
-            contentContainerStyle={styles.content}
-            showsVerticalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onScroll={Animated.event(
-              [{ nativeEvent: { contentOffset: { y: dashboardScrollY } } }],
-              { useNativeDriver: true },
-            )}
-            refreshControl={displayModule === 'home' ? (
-              <RefreshControl
-                refreshing={isRefreshingDashboard}
-                onRefresh={refreshDashboard}
-                tintColor="transparent"
-                colors={['#00000000']}
-                progressBackgroundColor="transparent"
+          <Animated.View
+            style={[styles.refreshContent, { transform: [{ translateY: refreshContentOffset }] }]}>
+            <Animated.ScrollView
+              contentContainerStyle={styles.content}
+              showsVerticalScrollIndicator={false}>
+              <AppHeader
+                onLogin={() => setIsAuthScreenVisible(true)}
+                onSettings={() => setIsSettingsVisible(true)}
               />
-            ) : undefined}>
-            <AppHeader
-              onLogin={() => setIsAuthScreenVisible(true)}
-              onSettings={() => setIsSettingsVisible(true)}
-            />
-            {displayModule === 'home' && <HeroCard onStartFocus={openFocus} />}
-            <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, isDark && styles.darkSectionTitle]}>{activeLabel}</Text>
-              <Pressable onPress={() => setIsOverviewVisible(true)}>
-                <Text style={styles.seeAll}>View overview</Text>
-              </Pressable>
-            </View>
-            {displayModule === 'home' ? (
-              <Dashboard
-                tasks={tasks}
-                schedule={schedule}
-                exams={exams}
-                attendance={attendance}
-                onToggleTask={toggleTask}
-                onOpenModule={handleSelectModule}
-                onAddTask={() => openCreate('task')}
-              />
-            ) : (
-              <ModuleView
-                module={displayModule}
-                {...data}
-                onToggleTask={toggleTask}
-                onDelete={deleteItem}
-                onAdd={openCreate}
-                isFocusRunning={isFocusRunning}
-                onToggleFocus={() => setIsFocusRunning(current => !current)}
-              />
-            )}
-          </Animated.ScrollView>
+              {displayModule === 'home' && <HeroCard onStartFocus={openFocus} />}
+              <View style={styles.sectionHeader}>
+                <Text style={[styles.sectionTitle, isDark && styles.darkSectionTitle]}>{activeLabel}</Text>
+                <Pressable onPress={() => setIsOverviewVisible(true)}>
+                  <Text style={styles.seeAll}>View overview</Text>
+                </Pressable>
+              </View>
+              {displayModule === 'home' ? (
+                <>
+                  <Dashboard
+                    tasks={tasks}
+                    schedule={schedule}
+                    exams={exams}
+                    attendance={attendance}
+                    onToggleTask={toggleTask}
+                    onOpenModule={handleSelectModule}
+                    onAddTask={() => openCreate('task')}
+                  />
+                  <Pressable
+                    style={[styles.refreshButton, isDark && styles.darkRefreshButton]}
+                    onPress={refreshDashboard}
+                    disabled={isRefreshingDashboard}
+                    accessibilityRole="button"
+                    accessibilityLabel="Refresh dashboard"
+                    accessibilityState={{ disabled: isRefreshingDashboard, busy: isRefreshingDashboard }}>
+                    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+                      <Path
+                        d="M20 7v4h-4M4 17v-4h4M20 11a8 8 0 0 0-14.6-4M4 13a8 8 0 0 0 14.6 4"
+                        stroke={isDark ? '#35B99A' : '#2F6B56'}
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </Pressable>
+                </>
+              ) : (
+                <ModuleView
+                  module={displayModule}
+                  {...data}
+                  onToggleTask={toggleTask}
+                  onDelete={deleteItem}
+                  onAdd={openCreate}
+                  isFocusRunning={isFocusRunning}
+                  onToggleFocus={() => setIsFocusRunning(current => !current)}
+                />
+              )}
+            </Animated.ScrollView>
+          </Animated.View>
         </Animated.View>
         {displayModule === 'home' && (
           <Animated.View
@@ -436,7 +444,7 @@ function MainApp() {
                 transform: [{
                   translateY: refreshProgress.interpolate({
                     inputRange: [0, 1],
-                    outputRange: [-88, 0],
+                    outputRange: [-REFRESH_CURTAIN_HEIGHT, 0],
                     extrapolate: 'clamp',
                   }),
                 }],
@@ -474,11 +482,7 @@ function MainApp() {
                   {refreshStatus === 'success' ? 'Up to date' : 'Could not update'}
                 </Text>
               </View>
-            ) : (
-              <Text style={[styles.refreshText, isDark && styles.darkRefreshText]}>
-                Pull to refresh
-              </Text>
-            )}
+            ) : null}
           </Animated.View>
         )}
         <BottomTabBar activeModule={activeModule} onSelect={handleSelectModule} />

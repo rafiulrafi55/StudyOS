@@ -14,12 +14,15 @@ export const colors = {
   blue: '#DCEAF3',
 };
 
+export const REFRESH_CURTAIN_HEIGHT = 88;
+
 export const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.paper },
   app: { flex: 1, backgroundColor: colors.paper },
   darkSafeArea: { backgroundColor: '#000000' },
   darkApp: { backgroundColor: '#000000' },
-  refreshCurtain: { position: 'absolute', top: 0, left: 0, right: 0, height: 88, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center', zIndex: 2, elevation: 4 },
+  refreshContent: { flex: 1 },
+  refreshCurtain: { position: 'absolute', top: 0, left: 0, right: 0, height: REFRESH_CURTAIN_HEIGHT, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center', zIndex: 2, elevation: 4 },
   darkRefreshCurtain: { backgroundColor: '#000000' },
   refreshDots: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   refreshDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#238A70' },
@@ -37,6 +40,8 @@ export const styles = StyleSheet.create({
   darkInput: { backgroundColor: '#121212', borderColor: '#2A2A2A', color: '#FFFFFF' },
   darkGreenSoft: { backgroundColor: '#10251C' },
   content: { padding: 22, paddingBottom: 112 },
+  refreshButton: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginTop: 12, marginBottom: 16 },
+  darkRefreshButton: { backgroundColor: '#10251C' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
   eyebrow: { color: colors.muted, fontSize: 10, fontWeight: '700', letterSpacing: 1.1, marginBottom: 6 },
   greeting: { color: colors.ink, fontSize: 26, fontWeight: '700', letterSpacing: -0.5 },
