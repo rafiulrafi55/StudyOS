@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Animated, Easing, ActivityIndicator, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
+import { Animated, Easing, ActivityIndicator, Pressable, RefreshControl, StatusBar, Text, View } from 'react-native';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { CreateItemModal, CreateMode, NewItem } from './src/components/CreateItemModal';
 import { BottomTabBar } from './src/components/BottomTabBar';
@@ -8,7 +8,7 @@ import { Dashboard } from './src/components/Dashboard';
 import { HeroCard } from './src/components/HeroCard';
 import { ModuleView } from './src/components/ModuleView';
 import { AppHeader } from './src/components/AppHeader';
-import { AuthProvider, useAuth } from './src/components/AuthProvider';
+import { AuthProvider } from './src/components/AuthProvider';
 import { AuthScreen } from './src/components/AuthScreen';
 import { SettingsScreen } from './src/components/SettingsScreen';
 import { OverviewScreen } from './src/components/OverviewScreen';
@@ -45,7 +45,6 @@ function isPersistedData(value: unknown): value is PersistedData {
 }
 
 function MainApp() {
-  const { user } = useAuth();
   const { isDark } = useTheme();
   const [isAuthScreenVisible, setIsAuthScreenVisible] = useState(false);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
@@ -56,9 +55,22 @@ function MainApp() {
   const slideAnim = useRef(new Animated.Value(0)).current;
   const slideYAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
+  const dashboardScrollY = useRef(new Animated.Value(0)).current;
+  const refreshRevealAnim = useRef(new Animated.Value(0)).current;
+  const isRefreshingDashboardRef = useRef(false);
   const prevModuleRef = useRef<ModuleKey>('home');
   const shouldAnimateModuleInRef = useRef(false);
   const shouldAnimateFromSettingsRef = useRef(false);
+  const pullReveal = dashboardScrollY.interpolate({
+    inputRange: [-100, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const refreshProgress = Animated.add(pullReveal, refreshRevealAnim).interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
 
   const handleSelectModule = (newModule: ModuleKey) => {
     if (newModule === activeModule) return;
@@ -111,7 +123,7 @@ function MainApp() {
     ]).start();
   }, [displayModule, fadeAnim, slideAnim]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!shouldAnimateFromSettingsRef.current) return;
     shouldAnimateFromSettingsRef.current = false;
 
@@ -128,7 +140,7 @@ function MainApp() {
         useNativeDriver: true,
       }),
     ]).start();
-  }, [isSettingsVisible, fadeAnim, slideYAnim]);
+  }, [isAuthScreenVisible, isSettingsVisible, fadeAnim, slideYAnim]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -138,6 +150,7 @@ function MainApp() {
   const [createMode, setCreateMode] = useState<CreateMode | null>(null);
   const [isFocusRunning, setIsFocusRunning] = useState(false);
   const [isDataHydrated, setIsDataHydrated] = useState(false);
+  const [isRefreshingDashboard, setIsRefreshingDashboard] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -191,12 +204,6 @@ function MainApp() {
     });
   }, [attendance, exams, grades, isDataHydrated, notes, schedule, tasks]);
 
-  useEffect(() => {
-    if (user) {
-      setIsAuthScreenVisible(false);
-    }
-  }, [user]);
-
   const activeLabel = useMemo(
     () => modules.find(module => module.key === activeModule)?.label ?? 'Overview',
     [activeModule],
@@ -230,6 +237,59 @@ function MainApp() {
   const openFocus = () => {
     setActiveModule('focus');
   };
+  const refreshDashboard = async () => {
+    if (isRefreshingDashboardRef.current) return;
+
+    isRefreshingDashboardRef.current = true;
+    setIsRefreshingDashboard(true);
+    refreshRevealAnim.stopAnimation();
+    const revealAnimation = new Promise<void>(resolve => {
+      Animated.spring(refreshRevealAnim, {
+        toValue: 1,
+        speed: 20,
+        bounciness: 4,
+        useNativeDriver: true,
+      }).start(() => resolve());
+    });
+
+    try {
+      const storedData = await AsyncStorage.getItem(DATA_STORAGE_KEY);
+      if (storedData) {
+        const parsedData: unknown = JSON.parse(storedData);
+        if (!isPersistedData(parsedData)) {
+          throw new Error('Stored StudyOS data has an invalid format.');
+        }
+
+        setTasks(parsedData.tasks);
+        setSchedule(parsedData.schedule);
+        setExams(parsedData.exams);
+        setAttendance(parsedData.attendance);
+        setNotes(parsedData.notes);
+        setGrades(parsedData.grades);
+      }
+    } catch (error) {
+      console.error('Failed to refresh local StudyOS data:', error);
+    }
+
+    await revealAnimation;
+    setIsRefreshingDashboard(false);
+    Animated.spring(refreshRevealAnim, {
+      toValue: 0,
+      speed: 18,
+      bounciness: 7,
+      useNativeDriver: true,
+    }).start(() => {
+      isRefreshingDashboardRef.current = false;
+    });
+  };
+  const closeAuthScreen = () => {
+    shouldAnimateFromSettingsRef.current = true;
+    fadeAnim.stopAnimation();
+    slideYAnim.stopAnimation();
+    fadeAnim.setValue(0);
+    slideYAnim.setValue(20);
+    setIsAuthScreenVisible(false);
+  };
   const data = {
     tasks,
     schedule,
@@ -244,7 +304,7 @@ function MainApp() {
   }
 
   if (isAuthScreenVisible) {
-    return <AuthScreen onClose={() => setIsAuthScreenVisible(false)} />;
+    return <AuthScreen onClose={closeAuthScreen} />;
   }
   if (isSettingsVisible) {
     if (activeSettingsScreen === 'theme') {
@@ -289,10 +349,25 @@ function MainApp() {
     <SafeAreaView style={[styles.safeArea, isDark && styles.darkSafeArea]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <View style={[styles.app, isDark && styles.darkApp]}>
-        <Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateX: slideAnim }, { translateY: slideYAnim }] }}>
-          <ScrollView
+        <Animated.View
+          style={{ flex: 1, opacity: fadeAnim, transform: [{ translateX: slideAnim }, { translateY: slideYAnim }] }}>
+          <Animated.ScrollView
             contentContainerStyle={styles.content}
-            showsVerticalScrollIndicator={false}>
+            showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={Animated.event(
+              [{ nativeEvent: { contentOffset: { y: dashboardScrollY } } }],
+              { useNativeDriver: true },
+            )}
+            refreshControl={displayModule === 'home' ? (
+              <RefreshControl
+                refreshing={isRefreshingDashboard}
+                onRefresh={refreshDashboard}
+                tintColor={isDark ? '#CDE6D5' : '#2F6B56'}
+                colors={[isDark ? '#CDE6D5' : '#2F6B56']}
+                progressBackgroundColor={isDark ? '#1D392B' : '#E4F1E8'}
+              />
+            ) : undefined}>
             <AppHeader
               onLogin={() => setIsAuthScreenVisible(true)}
               onSettings={() => setIsSettingsVisible(true)}
@@ -325,8 +400,33 @@ function MainApp() {
                 onToggleFocus={() => setIsFocusRunning(current => !current)}
               />
             )}
-          </ScrollView>
+          </Animated.ScrollView>
         </Animated.View>
+        {displayModule === 'home' && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.refreshCurtain,
+              isDark && styles.darkRefreshCurtain,
+              {
+                opacity: refreshProgress,
+                transform: [{
+                  translateY: refreshProgress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-72, 0],
+                    extrapolate: 'clamp',
+                  }),
+                }],
+              },
+            ]}>
+            {isRefreshingDashboard && (
+              <ActivityIndicator size="small" color={isDark ? '#CDE6D5' : '#2F6B56'} />
+            )}
+            <Text style={[styles.refreshText, isDark && styles.darkRefreshText]}>
+              {isRefreshingDashboard ? 'Updating your day' : 'Pull to refresh'}
+            </Text>
+          </Animated.View>
+        )}
         <BottomTabBar activeModule={activeModule} onSelect={handleSelectModule} />
         <CreateItemModal mode={createMode} visible={createMode !== null} onClose={closeCreate} onSave={saveItem} />
       </View>

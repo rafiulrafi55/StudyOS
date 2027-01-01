@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   View,
   Text,
   TextInput,
@@ -8,7 +10,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  Alert,
   BackHandler,
   Linking,
   Modal,
@@ -18,6 +19,7 @@ import {
   createUserWithEmailAndPassword,
   GithubAuthProvider,
   getAuth,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithCredential,
   updateProfile,
@@ -25,8 +27,14 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { authProviderConfig } from '../config/authProviders';
 import { colors } from '../styles';
+import { useAuth } from './AuthProvider';
 
 type AuthMode = 'login' | 'signup';
+
+type AuthPopup = {
+  title: string;
+  message: string;
+};
 
 type AuthScreenProps = {
   onClose?: () => void;
@@ -52,6 +60,7 @@ function GithubIcon() {
 }
 
 export function AuthScreen({ onClose }: AuthScreenProps) {
+  const { user } = useAuth();
   const [mode, setMode] = useState<AuthMode>('login');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -59,35 +68,123 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
+  const [popup, setPopup] = useState<AuthPopup | null>(null);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [githubDeviceAuth, setGithubDeviceAuth] = useState<GithubDeviceAuth | null>(null);
   const [isGithubPolling, setIsGithubPolling] = useState(false);
+  const screenOpacity = useRef(new Animated.Value(0)).current;
+  const screenTranslateY = useRef(new Animated.Value(20)).current;
+  const modeOpacity = useRef(new Animated.Value(1)).current;
+  const modeTranslateX = useRef(new Animated.Value(0)).current;
+  const isClosingRef = useRef(false);
+  const isChangingModeRef = useRef(false);
+  const shouldAnimateModeInRef = useRef(false);
+
+  useLayoutEffect(() => {
+    Animated.parallel([
+      Animated.timing(screenOpacity, {
+        toValue: 1,
+        duration: 500,
+        useNativeDriver: true,
+      }),
+      Animated.timing(screenTranslateY, {
+        toValue: 0,
+        duration: 500,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    return () => {
+      screenOpacity.stopAnimation();
+      screenTranslateY.stopAnimation();
+      modeOpacity.stopAnimation();
+      modeTranslateX.stopAnimation();
+    };
+  }, [screenOpacity, screenTranslateY, modeOpacity, modeTranslateX]);
+
+  const closeWithAnimation = useCallback(() => {
+    if (!onClose || isClosingRef.current) return;
+    isClosingRef.current = true;
+    screenOpacity.stopAnimation();
+    screenTranslateY.stopAnimation();
+
+    Animated.parallel([
+      Animated.timing(screenOpacity, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(screenTranslateY, {
+        toValue: -16,
+        duration: 180,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) {
+        onClose();
+      } else {
+        isClosingRef.current = false;
+      }
+    });
+  }, [onClose, screenOpacity, screenTranslateY]);
+
+  useLayoutEffect(() => {
+    if (!shouldAnimateModeInRef.current) return;
+    shouldAnimateModeInRef.current = false;
+
+    Animated.parallel([
+      Animated.timing(modeOpacity, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+      Animated.timing(modeTranslateX, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      isChangingModeRef.current = false;
+    });
+  }, [mode, modeOpacity, modeTranslateX]);
+
+  useEffect(() => {
+    if (user) closeWithAnimation();
+  }, [user, closeWithAnimation]);
 
   useEffect(() => {
     if (!onClose) return;
 
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      closeWithAnimation();
       return true;
     });
 
     return () => subscription.remove();
-  }, [onClose]);
+  }, [closeWithAnimation, onClose]);
+
+  const showPopup = (title: string, message: string) => {
+    setPopup({ title, message });
+  };
 
   const handleAuth = async () => {
     if (mode === 'signup' && !firstName.trim()) {
-      Alert.alert('First name required', 'Please enter your first name to create an account.');
+      showPopup('First name required', 'Please enter your first name to create an account.');
       return;
     }
 
     if (!email.trim() || !password) {
-      Alert.alert('Error', 'Please fill in all fields');
+      showPopup('Details required', 'Please fill in all fields.');
       return;
     }
 
     if (mode === 'signup' && password !== confirmPassword) {
-      Alert.alert('Error', 'Passwords do not match');
+      showPopup('Passwords do not match', 'Check both password fields and try again.');
       return;
     }
 
@@ -114,15 +211,80 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
       } else if (error.code === 'auth/wrong-password') {
         message = 'Incorrect password';
       }
-      Alert.alert('Authentication Error', message);
+      showPopup('Authentication error', message);
     } finally {
       setLoading(false);
     }
   };
 
+  const handlePasswordReset = async () => {
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail) {
+      showPopup('Email required', 'Enter your email address to reset your password.');
+      return;
+    }
+
+    setIsResettingPassword(true);
+    try {
+      await sendPasswordResetEmail(getAuth(), normalizedEmail);
+      showPopup(
+        'Check your email',
+        'If an account exists for this email address, a password reset link will be sent.',
+      );
+    } catch (error: unknown) {
+      const errorCode = error !== null
+        && typeof error === 'object'
+        && 'code' in error
+        && typeof error.code === 'string'
+        ? error.code
+        : '';
+
+      if (errorCode === 'auth/user-not-found') {
+        showPopup(
+          'Check your email',
+          'If an account exists for this email address, a password reset link will be sent.',
+        );
+      } else if (errorCode === 'auth/invalid-email') {
+        showPopup('Invalid email', 'Enter a valid email address and try again.');
+      } else if (errorCode === 'auth/too-many-requests') {
+        showPopup('Please wait', 'Too many reset attempts. Try again later.');
+      } else {
+        console.error('Password reset error:', error);
+        showPopup('Unable to send reset email', 'Please try again later.');
+      }
+    } finally {
+      setIsResettingPassword(false);
+    }
+  };
+
   const switchMode = () => {
-    setMode(current => (current === 'login' ? 'signup' : 'login'));
-    setConfirmPassword('');
+    if (isChangingModeRef.current || loading || isResettingPassword) return;
+
+    isChangingModeRef.current = true;
+    const direction = mode === 'login' ? 1 : -1;
+    Animated.parallel([
+      Animated.timing(modeOpacity, {
+        toValue: 0,
+        duration: 120,
+        useNativeDriver: true,
+      }),
+      Animated.timing(modeTranslateX, {
+        toValue: -direction * 18,
+        duration: 120,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (!finished) {
+        isChangingModeRef.current = false;
+        return;
+      }
+
+      modeOpacity.setValue(0);
+      modeTranslateX.setValue(direction * 18);
+      shouldAnimateModeInRef.current = true;
+      setMode(current => (current === 'login' ? 'signup' : 'login'));
+      setConfirmPassword('');
+    });
   };
 
   const pollGithubDeviceToken = async (deviceAuth: GithubDeviceAuth) => {
@@ -182,7 +344,7 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
         interval: result.interval || 5,
       });
     } catch (error: any) {
-      Alert.alert('GitHub sign-in failed', error.message || 'Please try again.');
+      showPopup('GitHub sign-in failed', error.message || 'Please try again.');
       setLoading(false);
     }
   };
@@ -194,7 +356,7 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
     try {
       await pollGithubDeviceToken(githubDeviceAuth);
     } catch (error: any) {
-      Alert.alert('GitHub sign-in failed', error.message || 'Please try again.');
+      showPopup('GitHub sign-in failed', error.message || 'Please try again.');
     } finally {
       setIsGithubPolling(false);
       setLoading(false);
@@ -206,7 +368,9 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
     try {
       await Linking.openURL(githubDeviceAuth.verificationUri);
     } catch {
-      Alert.alert('Unable to open GitHub', 'Open github.com in your browser and enter the displayed code.');
+      setGithubDeviceAuth(null);
+      setLoading(false);
+      showPopup('Unable to open GitHub', 'Open github.com in your browser and enter the displayed code.');
     }
   };
 
@@ -255,15 +419,51 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
           </View>
         </View>
       </Modal>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
+      <Modal
+        visible={popup !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPopup(null)}>
+        <View style={styles.popupBackdrop}>
+          <View style={styles.popupCard} accessibilityRole="alert">
+            <Text style={styles.popupKicker}>STUDYOS</Text>
+            <Text style={styles.popupTitle}>{popup?.title}</Text>
+            <Text style={styles.popupMessage}>{popup?.message}</Text>
+            <Pressable
+              style={styles.popupButton}
+              onPress={() => setPopup(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss message">
+              <Text style={styles.popupButtonText}>Got it</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+      <Animated.View
+        style={[
+          styles.screenContent,
+          {
+            opacity: screenOpacity,
+            transform: [{ translateY: screenTranslateY }],
+          },
+        ]}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
         <View style={styles.brandMark}>
           <Text style={styles.brandMarkText}>S</Text>
         </View>
         <Text style={styles.brandName}>StudyOS</Text>
         <View style={styles.authCard}>
+          <Animated.View
+            style={[
+              styles.modeContent,
+              {
+                opacity: modeOpacity,
+                transform: [{ translateX: modeTranslateX }],
+              },
+            ]}>
           <View style={styles.authCardHeader}>
             <Text style={styles.title}>
               {mode === 'login' ? 'Welcome back' : 'Create your account'}
@@ -271,7 +471,7 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
             {onClose && (
               <Pressable
                 style={styles.closeButton}
-                onPress={onClose}
+                onPress={closeWithAnimation}
                 accessibilityLabel="Close login"
                 accessibilityRole="button">
                 <Text style={styles.closeButtonText}>×</Text>
@@ -325,7 +525,7 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
               onBlur={() => setFocusedField(null)}
               autoCapitalize="none"
               keyboardType="email-address"
-              editable={!loading}
+              editable={!loading && !isResettingPassword}
             />
             <Text style={styles.inputLabel}>Password</Text>
             <View style={styles.passwordRow}>
@@ -338,7 +538,7 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
                 onFocus={() => setFocusedField('password')}
                 onBlur={() => setFocusedField(null)}
                 secureTextEntry={!showPassword}
-                editable={!loading}
+                editable={!loading && !isResettingPassword}
               />
               <Pressable
                 style={styles.passwordToggle}
@@ -347,6 +547,20 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
                 <Text style={styles.passwordToggleText}>{showPassword ? 'Hide' : 'Show'}</Text>
               </Pressable>
             </View>
+            {mode === 'login' && (
+              <Pressable
+                style={styles.forgotPasswordButton}
+                onPress={handlePasswordReset}
+                disabled={loading || isResettingPassword}
+                accessibilityRole="button"
+                accessibilityLabel="Send password reset email">
+                {isResettingPassword ? (
+                  <ActivityIndicator size="small" color={colors.green} />
+                ) : (
+                  <Text style={styles.forgotPasswordText}>Forgot password?</Text>
+                )}
+              </Pressable>
+            )}
             {mode === 'signup' && (
               <>
                 <Text style={styles.inputLabel}>Confirm password</Text>
@@ -367,7 +581,7 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
             <Pressable
               style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
               onPress={handleAuth}
-              disabled={loading}>
+              disabled={loading || isResettingPassword}>
               {loading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
@@ -390,7 +604,7 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
                   pressed && styles.providerButtonPressed,
                 ]}
                 onPress={startGithubAuth}
-                disabled={loading}
+                disabled={loading || isResettingPassword}
                 accessibilityRole="button"
                 accessibilityLabel="Continue with GitHub">
                 <View style={[styles.providerIcon, styles.githubIcon]}><GithubIcon /></View>
@@ -401,7 +615,7 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
             <Pressable
               style={styles.switchButton}
               onPress={switchMode}
-              disabled={loading}>
+              disabled={loading || isResettingPassword}>
               <Text style={styles.switchPrompt}>
                 {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
                 <Text style={styles.switchText}>
@@ -410,14 +624,22 @@ export function AuthScreen({ onClose }: AuthScreenProps) {
               </Text>
             </Pressable>
           </View>
+          </Animated.View>
         </View>
         <Text style={styles.optionalNote}>You can also continue using StudyOS without an account.</Text>
-      </ScrollView>
+        </ScrollView>
+      </Animated.View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  screenContent: {
+    flex: 1,
+  },
+  modeContent: {
+    width: '100%',
+  },
   container: {
     flex: 1,
     backgroundColor: colors.paper,
@@ -543,6 +765,17 @@ const styles = StyleSheet.create({
     color: colors.green,
     fontSize: 11,
     fontWeight: '800',
+  },
+  forgotPasswordButton: {
+    alignSelf: 'flex-end',
+    minHeight: 28,
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  forgotPasswordText: {
+    color: colors.green,
+    fontSize: 11,
+    fontWeight: '700',
   },
   button: {
     height: 54,
@@ -678,6 +911,51 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 12,
     fontWeight: '700',
+  },
+  popupBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(24, 33, 31, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  popupCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: colors.card,
+    borderRadius: 22,
+    padding: 24,
+  },
+  popupKicker: {
+    color: colors.green,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+  },
+  popupTitle: {
+    color: colors.ink,
+    fontSize: 21,
+    fontWeight: '800',
+    marginTop: 8,
+  },
+  popupMessage: {
+    color: colors.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+  },
+  popupButton: {
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.green,
+    borderRadius: 13,
+    marginTop: 20,
+  },
+  popupButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
   switchButton: {
     paddingTop: 18,
