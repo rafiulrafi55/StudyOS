@@ -1,21 +1,22 @@
-import React, { useState, useRef } from 'react';
-import { Modal, Platform, Pressable, StatusBar, Text, View, Animated, Image } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { AppState, Modal, Platform, Pressable, StatusBar, Text, View, Animated, Image } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useAuth } from './AuthProvider';
 import { useTheme } from './ThemeProvider';
 import { colors, styles } from '../styles';
 
-function getGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 18) return 'Good afternoon';
-  return 'Good evening';
+export function getGreeting(date: Date) {
+  const hour = date.getHours();
+  if (hour >= 6 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 15) return 'Good noon';
+  if (hour >= 15 && hour < 18) return 'Good afternoon';
+  if (hour >= 18 && hour < 21) return 'Good evening';
+  return 'Good night';
 }
 
-function getFormattedDate() {
+function getFormattedDate(now: Date) {
   const days = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   const months = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
-  const now = new Date();
   const day = days[now.getDay()];
   const date = now.getDate();
   const month = months[now.getMonth()];
@@ -68,11 +69,25 @@ function LogoutIcon({ color }: { color: string }) {
 export function AppHeader({ onLogin, onSettings }: AppHeaderProps) {
   const { user, signOut } = useAuth();
   const { isDark } = useTheme();
+  const [currentTime, setCurrentTime] = useState(() => new Date());
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const holdAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const updateCurrentTime = () => setCurrentTime(new Date());
+    const interval = setInterval(updateCurrentTime, 60_000);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') updateCurrentTime();
+    });
+
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, []);
 
   const openMenu = () => {
     setIsProfileOpen(true);
@@ -152,8 +167,8 @@ export function AppHeader({ onLogin, onSettings }: AppHeaderProps) {
     <>
       <View style={[styles.header, isDark && styles.darkHeader]}>
         <View>
-          <Text style={[styles.eyebrow, isDark && styles.darkMuted]}>{getFormattedDate()}</Text>
-          <Text style={[styles.greeting, isDark && styles.darkText]}>{getGreeting()}, {displayName.split(' ')[0]}</Text>
+          <Text style={[styles.eyebrow, isDark && styles.darkMuted]}>{getFormattedDate(currentTime)}</Text>
+          <Text style={[styles.greeting, isDark && styles.darkText]}>{getGreeting(currentTime)}, {displayName.split(' ')[0]}</Text>
         </View>
         <Pressable
           style={styles.avatar}

@@ -61,7 +61,6 @@ export function BottomTabBar({
   const { isDark } = useTheme();
   const [containerWidth, setContainerWidth] = useState(0);
   const pillAnim = useRef(new Animated.Value(0)).current;
-  const pillWidthAnim = useRef(new Animated.Value(0)).current;
 
   const activeIndex = modules.slice(0, 5).findIndex(m => m.key === activeModule);
   const tabWidth = containerWidth / 5;
@@ -69,24 +68,15 @@ export function BottomTabBar({
   useEffect(() => {
     if (containerWidth > 0 && activeIndex !== -1) {
       const targetX = activeIndex * tabWidth + 10;
-      const targetWidth = tabWidth - 20;
-
-      Animated.parallel([
-        Animated.timing(pillAnim, {
-          toValue: targetX,
-          duration: 250,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        }),
-        Animated.timing(pillWidthAnim, {
-          toValue: targetWidth,
-          duration: 250,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        }),
-      ]).start();
+      pillAnim.stopAnimation();
+      Animated.timing(pillAnim, {
+        toValue: targetX,
+        duration: 250,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
     }
-  }, [activeIndex, containerWidth, tabWidth, pillAnim, pillWidthAnim]);
+  }, [activeIndex, containerWidth, tabWidth, pillAnim]);
 
   return (
     <View
@@ -102,7 +92,7 @@ export function BottomTabBar({
             {
               left: 0,
               transform: [{ translateX: pillAnim }],
-              width: pillWidthAnim,
+              width: tabWidth - 20,
             },
           ]}
         />

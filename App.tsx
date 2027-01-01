@@ -105,7 +105,7 @@ function MainApp() {
     });
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!shouldAnimateModuleInRef.current) return;
     shouldAnimateModuleInRef.current = false;
 
