@@ -57,6 +57,7 @@ function MainApp() {
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const dashboardScrollY = useRef(new Animated.Value(0)).current;
   const refreshRevealAnim = useRef(new Animated.Value(0)).current;
+  const refreshDots = useRef([new Animated.Value(0), new Animated.Value(0), new Animated.Value(0)]).current;
   const isRefreshingDashboardRef = useRef(false);
   const prevModuleRef = useRef<ModuleKey>('home');
   const shouldAnimateModuleInRef = useRef(false);
@@ -151,6 +152,22 @@ function MainApp() {
   const [isFocusRunning, setIsFocusRunning] = useState(false);
   const [isDataHydrated, setIsDataHydrated] = useState(false);
   const [isRefreshingDashboard, setIsRefreshingDashboard] = useState(false);
+  const [refreshStatus, setRefreshStatus] = useState<'idle' | 'refreshing' | 'success' | 'error'>('idle');
+
+  useEffect(() => {
+    if (refreshStatus !== 'refreshing') return;
+
+    const animation = Animated.loop(
+      Animated.sequence(
+        refreshDots.flatMap(dot => [
+          Animated.timing(dot, { toValue: 1, duration: 180, useNativeDriver: true }),
+          Animated.timing(dot, { toValue: 0, duration: 180, useNativeDriver: true }),
+        ]),
+      ),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [refreshDots, refreshStatus]);
 
   useEffect(() => {
     let isMounted = true;
@@ -242,6 +259,7 @@ function MainApp() {
 
     isRefreshingDashboardRef.current = true;
     setIsRefreshingDashboard(true);
+    setRefreshStatus('refreshing');
     refreshRevealAnim.stopAnimation();
     const revealAnimation = new Promise<void>(resolve => {
       Animated.spring(refreshRevealAnim, {
@@ -252,6 +270,7 @@ function MainApp() {
       }).start(() => resolve());
     });
 
+    let refreshSucceeded = false;
     try {
       const storedData = await AsyncStorage.getItem(DATA_STORAGE_KEY);
       if (storedData) {
@@ -267,11 +286,14 @@ function MainApp() {
         setNotes(parsedData.notes);
         setGrades(parsedData.grades);
       }
+      refreshSucceeded = true;
     } catch (error) {
       console.error('Failed to refresh local StudyOS data:', error);
     }
 
     await revealAnimation;
+    setRefreshStatus(refreshSucceeded ? 'success' : 'error');
+    await new Promise<void>(resolve => setTimeout(resolve, 750));
     setIsRefreshingDashboard(false);
     Animated.spring(refreshRevealAnim, {
       toValue: 0,
@@ -280,6 +302,7 @@ function MainApp() {
       useNativeDriver: true,
     }).start(() => {
       isRefreshingDashboardRef.current = false;
+      setRefreshStatus('idle');
     });
   };
   const closeAuthScreen = () => {
@@ -363,9 +386,9 @@ function MainApp() {
               <RefreshControl
                 refreshing={isRefreshingDashboard}
                 onRefresh={refreshDashboard}
-                tintColor={isDark ? '#CDE6D5' : '#2F6B56'}
-                colors={[isDark ? '#CDE6D5' : '#2F6B56']}
-                progressBackgroundColor={isDark ? '#1D392B' : '#E4F1E8'}
+                tintColor="transparent"
+                colors={['#00000000']}
+                progressBackgroundColor="transparent"
               />
             ) : undefined}>
             <AppHeader
@@ -413,18 +436,49 @@ function MainApp() {
                 transform: [{
                   translateY: refreshProgress.interpolate({
                     inputRange: [0, 1],
-                    outputRange: [-72, 0],
+                    outputRange: [-88, 0],
                     extrapolate: 'clamp',
                   }),
                 }],
               },
             ]}>
-            {isRefreshingDashboard && (
-              <ActivityIndicator size="small" color={isDark ? '#CDE6D5' : '#2F6B56'} />
+            {refreshStatus === 'refreshing' ? (
+              <View style={styles.refreshDots}>
+                {refreshDots.map((dot, index) => (
+                  <Animated.View
+                    key={index}
+                    style={[
+                      styles.refreshDot,
+                      isDark && styles.darkRefreshDot,
+                      {
+                        opacity: dot.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+                        transform: [{
+                          scale: dot.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1.2] }),
+                        }],
+                      },
+                    ]}
+                  />
+                ))}
+              </View>
+            ) : refreshStatus === 'success' || refreshStatus === 'error' ? (
+              <View style={styles.refreshStatusRow}>
+                <View style={[
+                  styles.refreshStatusIcon,
+                  refreshStatus === 'error' && styles.refreshErrorIcon,
+                ]}>
+                  <Text style={styles.refreshStatusIconText}>
+                    {refreshStatus === 'success' ? '✓' : '!'}
+                  </Text>
+                </View>
+                <Text style={[styles.refreshText, isDark && styles.darkRefreshText]}>
+                  {refreshStatus === 'success' ? 'Up to date' : 'Could not update'}
+                </Text>
+              </View>
+            ) : (
+              <Text style={[styles.refreshText, isDark && styles.darkRefreshText]}>
+                Pull to refresh
+              </Text>
             )}
-            <Text style={[styles.refreshText, isDark && styles.darkRefreshText]}>
-              {isRefreshingDashboard ? 'Updating your day' : 'Pull to refresh'}
-            </Text>
           </Animated.View>
         )}
         <BottomTabBar activeModule={activeModule} onSelect={handleSelectModule} />
