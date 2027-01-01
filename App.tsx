@@ -52,9 +52,11 @@ function MainApp() {
   const [activeSettingsScreen, setActiveSettingsScreen] = useState<string | null>(null);
   const [isOverviewVisible, setIsOverviewVisible] = useState(false);
   const [activeModule, setActiveModule] = useState<ModuleKey>('home');
+  const [displayModule, setDisplayModule] = useState<ModuleKey>('home');
   const slideAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const prevModuleRef = useRef<ModuleKey>('home');
+  const shouldAnimateModuleInRef = useRef(false);
 
   const handleSelectModule = (newModule: ModuleKey) => {
     if (newModule === activeModule) return;
@@ -62,6 +64,10 @@ function MainApp() {
     const oldIdx = modulesKeys.indexOf(activeModule);
     const newIdx = modulesKeys.indexOf(newModule);
     const direction = newIdx > oldIdx ? 1 : -1;
+
+    prevModuleRef.current = activeModule;
+    fadeAnim.stopAnimation();
+    slideAnim.stopAnimation();
 
     Animated.parallel([
       Animated.timing(fadeAnim, {
@@ -74,24 +80,34 @@ function MainApp() {
         duration: 120,
         useNativeDriver: true,
       }),
-    ]).start(() => {
+    ]).start(({ finished }) => {
+      if (!finished) return;
+
       setActiveModule(newModule);
       slideAnim.setValue(direction * 40);
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 180,
-          useNativeDriver: true,
-        }),
-        Animated.timing(slideAnim, {
-          toValue: 0,
-          duration: 180,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]).start();
+      shouldAnimateModuleInRef.current = true;
+      setDisplayModule(newModule);
     });
   };
+
+  useEffect(() => {
+    if (!shouldAnimateModuleInRef.current) return;
+    shouldAnimateModuleInRef.current = false;
+
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [displayModule, fadeAnim, slideAnim]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -257,14 +273,14 @@ function MainApp() {
               onLogin={() => setIsAuthScreenVisible(true)}
               onSettings={() => setIsSettingsVisible(true)}
             />
-            {activeModule === 'home' && <HeroCard onStartFocus={openFocus} />}
+            {displayModule === 'home' && <HeroCard onStartFocus={openFocus} />}
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, isDark && styles.darkSectionTitle]}>{activeLabel}</Text>
               <Pressable onPress={() => setIsOverviewVisible(true)}>
                 <Text style={styles.seeAll}>View overview</Text>
               </Pressable>
             </View>
-            {activeModule === 'home' ? (
+            {displayModule === 'home' ? (
               <Dashboard
                 tasks={tasks}
                 schedule={schedule}
@@ -276,7 +292,7 @@ function MainApp() {
               />
             ) : (
               <ModuleView
-                module={activeModule}
+                module={displayModule}
                 {...data}
                 onToggleTask={toggleTask}
                 onDelete={deleteItem}
